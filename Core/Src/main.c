@@ -61,7 +61,7 @@
 #define FEED_STEP        4 /* defines feed step in mm - should be one of next: 2, 4, 8, 12, 14, 16 */
 
 
-#define BACKLASH_STEP    1 /* dk if it works with other values than 1 */
+#define BACKLASH_STEP    0 /* dk if it works with other values than 1 */
 #define SENSOR_COUNTER_MAX        (FEED_STEP + /* increment for backlash compensation error */ BACKLASH_STEP)
 volatile uint8_t sensor_counter = 0;
 volatile uint8_t sensor_counter_falling_edge = 0;
@@ -241,8 +241,12 @@ void buttons_check(void)
 /* ---------------------------------- */
 void Reel_motor_stop(void)
 {
-  HAL_GPIO_WritePin(MOTOR_2_A_GPIO_Port, MOTOR_2_A_Pin, GPIO_PIN_RESET);
-  HAL_GPIO_WritePin(MOTOR_2_B_GPIO_Port, MOTOR_2_B_Pin, GPIO_PIN_RESET);
+  // HAL_GPIO_WritePin(MOTOR_2_A_GPIO_Port, MOTOR_2_A_Pin, GPIO_PIN_RESET);
+  // HAL_GPIO_WritePin(MOTOR_2_B_GPIO_Port, MOTOR_2_B_Pin, GPIO_PIN_RESET);
+  
+  /* TC1508A make it connected to ground when both inputs high*/
+  HAL_GPIO_WritePin(MOTOR_2_A_GPIO_Port, MOTOR_2_A_Pin, GPIO_PIN_SET);
+  HAL_GPIO_WritePin(MOTOR_2_B_GPIO_Port, MOTOR_2_B_Pin, GPIO_PIN_SET);
 }
 
 void Reel_motor_forward(void)
@@ -336,9 +340,13 @@ int main(void)
 
   /* delay for STATE_INITIAL_SET */
   state_machine_status = STATE_INITIAL_SET;
+  
+  sensors_check();
+  
   HAL_Delay(100);
   /* compensate shift for STATE_INITIAL_SET */
-  Reel_motor_backward();
+  // Reel_motor_backward();
+  Reel_motor_forward();
 
 
   // Tape_motor_forward();
@@ -353,14 +361,31 @@ int main(void)
     // HAL_Delay(1000);
 
 
-    if (state_machine_status == STATE_INITIAL_SET) {
-      /* if sensor signal is 1 see: pin_status = HAL_GPIO_ReadPin(SENSOR_IN_GPIO_Port, SENSOR_IN_Pin) == 0; */
-      if ((actions_status & (1 << ACTION_STATUS_MASK_0_SENSOR)) == 0) {
-        Reel_motor_stop();
-        HAL_Delay(100);
-        Tape_motor_forward();
-        state_machine_status = STATE_IDLE;
-        // HAL_GPIO_WritePin(LED_0_GPIO_Port, LED_0_Pin, GPIO_PIN_SET);
+    if (state_machine_status == STATE_INITIAL_SET) {      
+      if (BACKLASH_STEP == 0) {
+        // Reel_motor_stop();
+        // HAL_Delay(100);
+        // Tape_motor_forward();
+  
+        // state_machine_status = STATE_IDLE;
+
+        /* if sensor signal is 1 see: pin_status = HAL_GPIO_ReadPin(SENSOR_IN_GPIO_Port, SENSOR_IN_Pin) == 0; */
+        if ((actions_status & (1 << ACTION_STATUS_MASK_0_SENSOR)) == 0) {
+          Reel_motor_stop();
+          HAL_Delay(100);
+          Tape_motor_forward();
+          state_machine_status = STATE_IDLE;
+          // HAL_GPIO_WritePin(LED_0_GPIO_Port, LED_0_Pin, GPIO_PIN_SET);
+        }
+      } else {
+        /* if sensor signal is 1 see: pin_status = HAL_GPIO_ReadPin(SENSOR_IN_GPIO_Port, SENSOR_IN_Pin) == 0; */
+        if ((actions_status & (1 << ACTION_STATUS_MASK_0_SENSOR)) == 0) {
+          Reel_motor_stop();
+          HAL_Delay(100);
+          Tape_motor_forward();
+          state_machine_status = STATE_IDLE;
+          // HAL_GPIO_WritePin(LED_0_GPIO_Port, LED_0_Pin, GPIO_PIN_SET);
+        }
       }
     } else if (state_machine_status == STATE_IDLE) {
       if ((actions_status_flags & (1 << ACTION_STATUS_MASK_1_BUTTON_0)) != 0)
@@ -418,7 +443,12 @@ int main(void)
         Reel_motor_stop();
         HAL_GPIO_WritePin(LED_0_GPIO_Port, LED_0_Pin, GPIO_PIN_SET);
         HAL_Delay(100);
-        Reel_motor_backward();
+
+        if (BACKLASH_STEP == 0) {
+        } else {
+          Reel_motor_backward();
+        }
+
         state_machine_status = STATE_INITIAL_SET;
       }
     } else if (state_machine_status == STATE_MOVE_REEL_BACKWARD) {
