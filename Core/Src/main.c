@@ -61,7 +61,7 @@
 #define FEED_STEP        4 /* defines feed step in mm - should be one of next: 2, 4, 8, 12, 14, 16 */
 
 
-#define BACKLASH_STEP    0 /* dk if it works with other values than 1 */
+#define BACKLASH_STEP    0 /* dk if it works with other values than 1 */ /* removed in that firmware version */
 #define SENSOR_COUNTER_MAX        (FEED_STEP + /* increment for backlash compensation error */ BACKLASH_STEP)
 volatile uint8_t sensor_counter = 0;
 volatile uint8_t sensor_counter_falling_edge = 0;
@@ -91,8 +91,9 @@ volatile uint16_t button_debounce_counter_1 = 0;
 volatile uint16_t button_debounce_counter_1_long = 0;
 volatile uint16_t command_debounce_counter_2 = 0;
 
-#define SENSOR_DEBOUNCE_VALUE  10*1 /* x100 uS */
-#define COMMAND_DEBOUNCE_VALUE  10*4 /* x100 uS */
+// #define SENSOR_DEBOUNCE_VALUE  10*1 /* x100 uS */
+#define SENSOR_DEBOUNCE_VALUE  10*5 /* x100 uS */
+#define COMMAND_DEBOUNCE_VALUE  10*5 /* x100 uS */
 
 #define BUTTON_DEBOUNCE_VALUE  50 /* x1ms */
 #define BUTTON_DEBOUNCE_LONG_VALUE  800 /* x1ms */
@@ -341,15 +342,12 @@ int main(void)
   /* delay for STATE_INITIAL_SET */
   state_machine_status = STATE_INITIAL_SET;
   
+  sensor_debounce_counter_0 = SENSOR_DEBOUNCE_VALUE;
   sensors_check();
   
   HAL_Delay(100);
   /* compensate shift for STATE_INITIAL_SET */
-  // Reel_motor_backward();
   Reel_motor_forward();
-
-
-  // Tape_motor_forward();
 
   /* USER CODE END 2 */
 
@@ -360,33 +358,16 @@ int main(void)
     // HAL_GPIO_TogglePin(LED_0_GPIO_Port, LED_0_Pin);
     // HAL_Delay(1000);
 
-
-    if (state_machine_status == STATE_INITIAL_SET) {      
-      if (BACKLASH_STEP == 0) {
-        // Reel_motor_stop();
-        // HAL_Delay(100);
-        // Tape_motor_forward();
-  
-        // state_machine_status = STATE_IDLE;
-
-        /* if sensor signal is 1 see: pin_status = HAL_GPIO_ReadPin(SENSOR_IN_GPIO_Port, SENSOR_IN_Pin) == 0; */
-        if ((actions_status & (1 << ACTION_STATUS_MASK_0_SENSOR)) == 0) {
-          Reel_motor_stop();
-          HAL_Delay(100);
-          Tape_motor_forward();
-          state_machine_status = STATE_IDLE;
-          // HAL_GPIO_WritePin(LED_0_GPIO_Port, LED_0_Pin, GPIO_PIN_SET);
-        }
-      } else {
-        /* if sensor signal is 1 see: pin_status = HAL_GPIO_ReadPin(SENSOR_IN_GPIO_Port, SENSOR_IN_Pin) == 0; */
-        if ((actions_status & (1 << ACTION_STATUS_MASK_0_SENSOR)) == 0) {
-          Reel_motor_stop();
-          HAL_Delay(100);
-          Tape_motor_forward();
-          state_machine_status = STATE_IDLE;
-          // HAL_GPIO_WritePin(LED_0_GPIO_Port, LED_0_Pin, GPIO_PIN_SET);
-        }
+    if (state_machine_status == STATE_INITIAL_SET) {
+      /* if sensor signal is 1 see: pin_status = HAL_GPIO_ReadPin(SENSOR_IN_GPIO_Port, SENSOR_IN_Pin) == 0; */
+      if ((actions_status & (1 << ACTION_STATUS_MASK_0_SENSOR)) == 0) {
+        Reel_motor_stop();
+        HAL_Delay(100);
+        Tape_motor_forward();
+        state_machine_status = STATE_IDLE;
+        // HAL_GPIO_WritePin(LED_0_GPIO_Port, LED_0_Pin, GPIO_PIN_SET);
       }
+
     } else if (state_machine_status == STATE_IDLE) {
       if ((actions_status_flags & (1 << ACTION_STATUS_MASK_1_BUTTON_0)) != 0)
       {
@@ -398,6 +379,7 @@ int main(void)
         Tape_motor_stop();
         Reel_motor_forward();
       }
+
       if ((actions_status_flags_long & (1 << ACTION_STATUS_MASK_1_BUTTON_0)) != 0)
       {
         actions_status_flags_long = actions_status_flags_long & ~(1 << ACTION_STATUS_MASK_1_BUTTON_0); /* clear bit */
@@ -422,38 +404,18 @@ int main(void)
       }
 
     } else if (state_machine_status == STATE_MOVE_REEL_FORWARD) {
-      // if (sensor_counter == 0) {
-      //   Reel_motor_stop();
-      //   HAL_Delay(5);
-      //   Tape_motor_forward();
-      //   state_machine_status = STATE_IDLE;
-      //   HAL_GPIO_WritePin(LED_0_GPIO_Port, LED_0_Pin, GPIO_PIN_SET);
-      // }
-
       if (sensor_counter == 0) {
-        // Reel_motor_stop();
-        // HAL_GPIO_WritePin(LED_0_GPIO_Port, LED_0_Pin, GPIO_PIN_SET);
-        // HAL_Delay(100);
-        // // Tape_motor_forward();
-        // sensor_counter = BACKLASH_STEP;
-        // Reel_motor_backward();
-        // state_machine_status = STATE_MOVE_REEL_FORWARD_BACKLASH;
-
-        /* dissable backlash by the 'initial' method */
+        HAL_Delay(20); /* delay before stop for test */
         Reel_motor_stop();
         HAL_GPIO_WritePin(LED_0_GPIO_Port, LED_0_Pin, GPIO_PIN_SET);
         HAL_Delay(100);
 
-        if (BACKLASH_STEP == 0) {
-        } else {
-          Reel_motor_backward();
-        }
-
-        state_machine_status = STATE_INITIAL_SET;
+        Tape_motor_forward();
+        state_machine_status = STATE_IDLE;
       }
+
     } else if (state_machine_status == STATE_MOVE_REEL_BACKWARD) {
       if (sensor_counter_falling_edge == 0) {
-      // if (sensor_counter == 0) {
         Reel_motor_stop();
         HAL_Delay(100);
         Tape_motor_forward();
@@ -461,71 +423,7 @@ int main(void)
         HAL_GPIO_WritePin(LED_0_GPIO_Port, LED_0_Pin, GPIO_PIN_SET);
       }
     } 
-    // else if (state_machine_status == STATE_MOVE_REEL_FORWARD_BACKLASH) {
-    //   if (sensor_counter == 0) {
-    //     Reel_motor_stop();
-    //     HAL_Delay(100);
-    //     Tape_motor_forward();
-    //     state_machine_status = STATE_IDLE;
-    //     // HAL_GPIO_WritePin(LED_0_GPIO_Port, LED_0_Pin, GPIO_PIN_SET);
-    //   }
-    // }
-
-
-    // /* process buttons ------- >>>>> */
-    // if ((actions_status_flags & (1<<ACTION_STATUS_MASK_0_SENSOR)) != 0) {
-    //   actions_status_flags = actions_status_flags & ~(1<<ACTION_STATUS_MASK_0_SENSOR); /* clear bit */
-    // }
-
-    // if ((actions_status_flags & (1<<ACTION_STATUS_MASK_1_BUTTON_0)) != 0) {
-    //   actions_status_flags = actions_status_flags & ~(1<<ACTION_STATUS_MASK_1_BUTTON_0); /* clear bit */
-
-    //   // HAL_GPIO_TogglePin(LED_0_GPIO_Port, LED_0_Pin);
-    //   Reel_motor_stop();
-    //   Reel_motor_forward();
-    //   HAL_Delay(1000);
-    //   Reel_motor_stop();
-    //   // HAL_Delay(1000);
-    //   // Reel_motor_backward();
-    //   // HAL_Delay(1000);
-    //   // Reel_motor_stop();
-
-
-
-    //   // Tape_motor_stop();
-    //   // Tape_motor_forward();
-    //   // HAL_Delay(1000);
-    //   // Tape_motor_stop();
-    //   // HAL_Delay(1000);
-    //   // // Tape_motor_reverse();
-    //   // // HAL_Delay(1000);
-    //   // Tape_motor_stop();
-    // }
-    // if ((actions_status_flags_long & (1<<ACTION_STATUS_MASK_1_BUTTON_0)) != 0) {
-    //   actions_status_flags_long = actions_status_flags_long & ~(1<<ACTION_STATUS_MASK_1_BUTTON_0); /* clear bit */
-
-    //   // HAL_GPIO_TogglePin(LED_0_GPIO_Port, LED_0_Pin);
-    //   Reel_motor_stop();
-    //   Reel_motor_backward();
-    //   HAL_Delay(1000);
-    //   Reel_motor_stop();
-
-
-
-    //   // Tape_motor_stop();
-    //   // Tape_motor_forward();
-    //   // HAL_Delay(1000);
-    //   // Tape_motor_stop();
-    //   // HAL_Delay(1000);
-    //   // // Tape_motor_reverse();
-    //   // // HAL_Delay(1000);
-    //   // Tape_motor_stop();
-    // }
-    // if ((actions_status_flags & (1<<ACTION_STATUS_MASK_2_COMM_IN)) != 0) {
-    //   actions_status_flags = actions_status_flags & ~(1<<ACTION_STATUS_MASK_2_COMM_IN); /* clear bit */
-      
-    //   // HAL_GPIO_TogglePin(GPIOC, GPIO_PIN_13);
-    // }
+    
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
